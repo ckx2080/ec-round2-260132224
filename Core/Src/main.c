@@ -31,6 +31,7 @@
 #include "arm_imu.h"
 #include "arm_motion.h"
 #include "arm_state.h"
+#include "protocol.h"
 #include "bsp_pwm.h"
 #include "bsp_pwm_measure.h"
 #include "bsp_time.h"
@@ -111,6 +112,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
     BSP_Time_Init();
     ArmState_Init();
+    Protocol_Init(&g_motion);   /* 协议层绑定轨迹对象 */
     BSP_Pwm_Init();
 
     /* 姿态传感器：初始化 + 静止零偏校准（约 0.7s，期间机械臂须静止） */
@@ -141,11 +143,14 @@ int main(void)
         }
 
         ArmImu_Poll();                   /* 内部 20Hz 采样 + 故障判定 */
+        Protocol_ReportPoll();           /* 20Hz 上报 0x10 */
 
         if (g_fault) {                   /* 故障态：立刻停在当前位置 */
             ArmMotion_Abort(&g_motion);
         }
     }
+
+    Protocol_Poll();                 /* 解析收到的字节 */
 
     if ((BSP_Time_Ms() - s_last_sec) >= 1000U) {   /* 1Hz 自检打印 */
         s_last_sec = BSP_Time_Ms();

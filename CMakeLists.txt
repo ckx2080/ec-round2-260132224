@@ -47,11 +47,13 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     bsp/bsp_pwm_measure.c
     bsp/bsp_time.c
     bsp/bsp_pwm.c
+    bsp/bsp_usb_cdc.c
     application/arm_motion.c
     application/arm_state.c
     application/arm_home.c
     application/arm_imu.c
     components/devices/mpu6050.c
+    protocol/protocol.c
     # Add user sources here
 )
 
@@ -60,6 +62,7 @@ target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     bsp
     application
     components/devices
+    protocol
     # Add user defined include paths
 )
 
