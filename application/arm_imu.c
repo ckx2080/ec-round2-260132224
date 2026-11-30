@@ -13,9 +13,11 @@
  *     "重新接入可恢复"）；急停等其它原因置的 g_fault 不受影响，仍需显式复位。
  */
 
+#include <stdio.h>
 #include "arm_imu.h"
 #include "arm_state.h"
 #include "bsp_time.h"
+#include "i2c.h"
 #include "mpu6050.h"
 
 #define IMU_PERIOD_MS      50U     /* 20Hz */
@@ -26,6 +28,20 @@ static uint32_t s_last_ms;         /* 上次采样时刻 */
 static uint32_t s_fail_since;      /* 首次失败时刻，0 = 无失败 */
 static uint8_t  s_fault_by_i2c;    /* g_fault 是否由 I2C 引起（用于自动恢复） */
 static float    s_offset;          /* 安装偏移，deg */
+static uint8_t  s_err;             /* 初始化失败原因 */
+
+/* 扫描 I2C 总线，把有应答的地址打出来（初始化失败时用） */
+static void imu_scan_bus(void)
+{
+    printf("[i2c] scan:");
+
+    for (uint8_t a = 0x08U; a <= 0x77U; a++) {
+        if (HAL_I2C_IsDeviceReady(&hi2c1, (uint16_t)(a << 1), 1U, 5U) == HAL_OK) {
+            printf(" 0x%02X", (unsigned)a);
+        }
+    }
+    printf("\r\n");
+}
 
 uint8_t ArmImu_Init(void)
 {
@@ -35,7 +51,17 @@ uint8_t ArmImu_Init(void)
     s_fault_by_i2c = 0U;
     s_offset       = 0.0f;
 
-    if (MPU6050_Init() == 0U) {
+    /* 上电瞬间传感器可能还没准备好，重试几次再判失败 */
+    for (uint8_t attempt = 0U; attempt < 5U; attempt++) {
+        s_err = MPU6050_Init();
+        if (s_err == MPU6050_OK) {
+            break;
+        }
+        HAL_Delay(100U);
+    }
+
+    if (s_err != MPU6050_OK) {
+        imu_scan_bus();              /* 打印总线上到底有谁 */
         return 0U;
     }
 
@@ -45,6 +71,11 @@ uint8_t ArmImu_Init(void)
 
     s_ok = 1U;
     return 1U;
+}
+
+uint8_t ArmImu_GetError(void)
+{
+    return s_err;
 }
 
 void ArmImu_Poll(void)
@@ -103,6 +134,11 @@ float ArmImu_GetPitch(void)
 void ArmImu_SetOffset(float deg)
 {
     s_offset = deg;
+}
+
+void ArmImu_ResetPitch(void)
+{
+    MPU6050_ResetPitch();
 }
 
 void ArmImu_Recalibrate(void)

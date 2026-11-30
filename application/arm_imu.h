@@ -17,6 +17,9 @@
  */
 uint8_t ArmImu_Init(void);
 
+/** 初始化失败原因（MPU6050_ERR_*），0 = 正常 */
+uint8_t ArmImu_GetError(void);
+
 /** 主循环 5ms 调一次，内部限速到 20Hz */
 void ArmImu_Poll(void);
 
@@ -28,6 +31,9 @@ float ArmImu_GetPitch(void);
 
 /** 安装偏移：让"实测倾角"与机械臂的标称角度对齐（标定时测一次） */
 void ArmImu_SetOffset(float deg);
+
+/** 重新取倾角基准：下一次采样以当前静止姿态为起点 */
+void ArmImu_ResetPitch(void);
 
 /** 运行中重新做零偏校准（需静止，可选） */
 void ArmImu_Recalibrate(void);

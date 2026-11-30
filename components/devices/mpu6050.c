@@ -42,45 +42,45 @@ uint8_t MPU6050_Init(void)
     uint8_t id = 0U;
 
     if (HAL_I2C_IsDeviceReady(&hi2c1, MPU6050_ADDR, 3U, 20U) != HAL_OK) {
-        return 0U;
+        return MPU6050_ERR_NOACK;          /* 地址没人应答 */
     }
     if (MPU6050_ReadRegs(MPU6050_REG_WHO_AM_I, &id, 1U) != (uint8_t)HAL_OK) {
-        return 0U;
+        return MPU6050_ERR_READ;           /* 有应答但读失败 */
     }
     if (id != 0x68U) {
-        return 0U;
+        return MPU6050_ERR_ID;             /* 读到的是别的器件 */
     }
 
     /* 软复位，等内部寄存器稳定 */
     if (MPU6050_WriteReg(MPU6050_REG_PWR_MGMT_1, 0x80U) != (uint8_t)HAL_OK) {
-        return 0U;
+        return MPU6050_ERR_WRITE;
     }
     HAL_Delay(100U);
 
     /* 唤醒，用 X 轴陀螺 PLL 作时钟源（比内部 RC 稳） */
     if (MPU6050_WriteReg(MPU6050_REG_PWR_MGMT_1, 0x01U) != (uint8_t)HAL_OK) {
-        return 0U;
+        return MPU6050_ERR_WRITE;
     }
     /* 采样率 = 1kHz / (1+7) = 125Hz */
     if (MPU6050_WriteReg(MPU6050_REG_SMPLRT_DIV, 0x07U) != (uint8_t)HAL_OK) {
-        return 0U;
+        return MPU6050_ERR_WRITE;
     }
     /* DLPF ≈ 44Hz */
     if (MPU6050_WriteReg(MPU6050_REG_CONFIG, 0x03U) != (uint8_t)HAL_OK) {
-        return 0U;
+        return MPU6050_ERR_WRITE;
     }
     /* 陀螺 ±250°/s，加速度 ±2g */
     if (MPU6050_WriteReg(MPU6050_REG_GYRO_CONFIG, 0x00U) != (uint8_t)HAL_OK) {
-        return 0U;
+        return MPU6050_ERR_WRITE;
     }
     if (MPU6050_WriteReg(MPU6050_REG_ACCEL_CONFIG, 0x00U) != (uint8_t)HAL_OK) {
-        return 0U;
+        return MPU6050_ERR_WRITE;
     }
 
     MPU6050_ResetBias();
     MPU6050_ResetPitch();
 
-    return 1U;
+    return MPU6050_OK;
 }
 
 uint8_t MPU6050_ReadRaw(MPU6050_Raw *raw)

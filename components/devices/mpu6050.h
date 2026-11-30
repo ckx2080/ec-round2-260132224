@@ -49,12 +49,16 @@ typedef struct
     float gz;
 } MPU6050_Data;
 
+/* 初始化返回码：0 = 成功，其它为失败原因 */
+#define MPU6050_OK            0U
+#define MPU6050_ERR_NOACK     2U    /* 地址无应答：没接/没供电/AD0 接高/上拉缺失 */
+#define MPU6050_ERR_READ      3U    /* WHO_AM_I 读失败：总线异常 */
+#define MPU6050_ERR_ID        4U    /* ID 不是 0x68 */
+#define MPU6050_ERR_WRITE     5U    /* 配置寄存器写失败 */
+
 /*
- * Initialize MPU6050:
- *   - check WHO_AM_I
- *   - reset, wake up
- *   - set sample rate, DLPF and ranges
- * Return: 1 = success, 0 = not found / I2C error / wrong device
+ * Initialize MPU6050.
+ * Return: MPU6050_OK (0) 成功；其它值见上面的错误码。
  */
 uint8_t MPU6050_Init(void);
 

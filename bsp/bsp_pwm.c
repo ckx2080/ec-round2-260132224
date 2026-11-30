@@ -101,3 +101,22 @@ uint16_t BSP_Pwm_GetPulseUs(pwm_joint_t j)
 {
     return (j < PWM_J_NUM) ? s_pulse[j] : 0U;
 }
+
+float BSP_Pwm_GetAngleDeg(pwm_joint_t j)
+{
+    if (j >= PWM_J_NUM) {
+        return 0.0f;
+    }
+
+    const pwm_cal_t *c = &s_cal[j];
+    int32_t span_us  = (int32_t)c->pulse_max - (int32_t)c->pulse_min;
+    int32_t span_q10 = (int32_t)c->q_max - (int32_t)c->q_min;
+
+    if ((span_us <= 0) || (span_q10 <= 0)) {
+        return 0.0f;
+    }
+
+    /* 物理行程 ≈ span_us/2000*180 度（SG90 2000µs 对应 180°） */
+    float phys_span = (float)span_us / 2000.0f * 180.0f;
+    return (float)(s_q_cmd[j] - c->q_min) * phys_span / (float)span_q10;
+}

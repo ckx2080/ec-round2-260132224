@@ -44,13 +44,6 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
-/* 1 = 标定模式：串口控制台可逐关节微调脉宽，配合捕获读数核对
-   0 = 正常运行：控制台整段不编译                                         */
-#define CALIB_MODE      1
-
-/* 控制台步进（µs） */
-#define CALIB_STEP_FINE   10
-#define CALIB_STEP_COARSE 50
 
 /* USER CODE END PD */
 
@@ -65,10 +58,9 @@
 static uint32_t  s_tick5;       /* 5ms 节拍计数（用于验证时基） */
 static uint32_t  s_last_sec;    /* 上次打印的秒数 */
 static ArmMotion g_motion;      /* 回零与日常运动共用同一个轨迹对象 */
+static uint8_t   s_imu_ok;      /* IMU 初始化结果，开机前 5 秒重复打印 */
+static uint8_t   s_boot_cnt;
 
-#if CALIB_MODE
-static pwm_joint_t s_calib_joint = PWM_J_BASE;   /* 当前在调哪一路 */
-#endif
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -79,117 +71,6 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-#if CALIB_MODE
-/* 串口控制台：单字符命令，逐关节微调脉宽，用来标定行程
- *   1~4  选关节（1=底座 2=肩 3=肘 4=爪）
- *   + -  当前关节 ±10µs
- *   ] [  当前关节 ±50µs（快速扫）
- *   c    当前关节回中 1500µs
- *   a    四路全部回中 1500µs
- *   p    打印当前关节与脉宽
- *   h    打印本帮助
- * 注意：必须在 BSP_Pwm_Init() 之后调用（PWM 已启动）
- */
-static void Calib_Console(void)
-{
-    static uint8_t ch;
-    uint16_t us;
-
-    if (HAL_UART_Receive(&huart1, &ch, 1U, 0U) != HAL_OK) {
-        return;
-    }
-
-    us = BSP_Pwm_GetPulseUs(s_calib_joint);
-
-    switch (ch) {
-    case '1':
-    case '2':
-    case '3':
-    case '4':
-        s_calib_joint = (pwm_joint_t)(ch - '1');
-        printf("[J%u] selected, us=%u\r\n",
-               (unsigned)(s_calib_joint + 1U),
-               BSP_Pwm_GetPulseUs(s_calib_joint));
-        break;
-
-    case '+':
-    case '=':
-        BSP_Pwm_SetPulseUs(s_calib_joint, (uint16_t)(us + CALIB_STEP_FINE));
-        printf("[J%u] %u -> %u\r\n", (unsigned)(s_calib_joint + 1U), us,
-               BSP_Pwm_GetPulseUs(s_calib_joint));
-        break;
-
-    case '-':
-    case '_':
-        BSP_Pwm_SetPulseUs(s_calib_joint, (uint16_t)(us - CALIB_STEP_FINE));
-        printf("[J%u] %u -> %u\r\n", (unsigned)(s_calib_joint + 1U), us,
-               BSP_Pwm_GetPulseUs(s_calib_joint));
-        break;
-
-    case ']':
-        BSP_Pwm_SetPulseUs(s_calib_joint, (uint16_t)(us + CALIB_STEP_COARSE));
-        printf("[J%u] %u -> %u\r\n", (unsigned)(s_calib_joint + 1U), us,
-               BSP_Pwm_GetPulseUs(s_calib_joint));
-        break;
-
-    case '[':
-        BSP_Pwm_SetPulseUs(s_calib_joint, (uint16_t)(us - CALIB_STEP_COARSE));
-        printf("[J%u] %u -> %u\r\n", (unsigned)(s_calib_joint + 1U), us,
-               BSP_Pwm_GetPulseUs(s_calib_joint));
-        break;
-
-    case 'c':
-        BSP_Pwm_SetPulseUs(s_calib_joint, 1500U);
-        printf("[J%u] center 1500\r\n", (unsigned)(s_calib_joint + 1U));
-        break;
-
-    case 'a':
-        for (uint8_t i = 0; i < PWM_J_NUM; i++) {
-            BSP_Pwm_SetPulseUs((pwm_joint_t)i, 1500U);
-        }
-        printf("all center 1500\r\n");
-        break;
-
-    case 'p':
-        printf("[J%u] us=%u\r\n", (unsigned)(s_calib_joint + 1U),
-               BSP_Pwm_GetPulseUs(s_calib_joint));
-        break;
-
-    /* 走完整映射链路，用来验证"角度→脉宽"与软限位 */
-    case 'z':   /* q = 0    -> 应为 pulse_min */
-        BSP_Pwm_SetAngle10(s_calib_joint, 0);
-        printf("[J%u] q=0    -> us=%u\r\n", (unsigned)(s_calib_joint + 1U),
-               BSP_Pwm_GetPulseUs(s_calib_joint));
-        break;
-
-    case 'm':   /* q = 900  -> 应为中值 */
-        BSP_Pwm_SetAngle10(s_calib_joint, 900);
-        printf("[J%u] q=900  -> us=%u\r\n", (unsigned)(s_calib_joint + 1U),
-               BSP_Pwm_GetPulseUs(s_calib_joint));
-        break;
-
-    case 'x':   /* q = 1800 -> 应为 pulse_max */
-        BSP_Pwm_SetAngle10(s_calib_joint, 1800);
-        printf("[J%u] q=1800 -> us=%u\r\n", (unsigned)(s_calib_joint + 1U),
-               BSP_Pwm_GetPulseUs(s_calib_joint));
-        break;
-
-    case 'o':   /* q = 2500 -> 超限，应被钳到 pulse_max */
-        BSP_Pwm_SetAngle10(s_calib_joint, 2500);
-        printf("[J%u] q=2500 -> us=%u (clamped)\r\n", (unsigned)(s_calib_joint + 1U),
-               BSP_Pwm_GetPulseUs(s_calib_joint));
-        break;
-
-    case 'h':
-        printf("1-4 joint | +/- 10us | ]/[ 50us | c center | a all\r\n");
-        printf("p print  | z q=0 | m q=900 | x q=1800 | o q=2500(clamp)\r\n");
-        break;
-
-    default:
-        break;   /* 回车/换行等忽略 */
-    }
-}
-#endif /* CALIB_MODE */
 /* USER CODE END 0 */
 
 /**
@@ -233,11 +114,9 @@ int main(void)
     BSP_Pwm_Init();
 
     /* 姿态传感器：初始化 + 静止零偏校准（约 0.7s，期间机械臂须静止） */
-    if (ArmImu_Init() == 0U) {
-        printf("[imu] init FAIL\r\n");
-    } else {
-        printf("[imu] init ok\r\n");
-    }
+    s_imu_ok = ArmImu_Init();
+    printf("[imu] init %s err=%u\r\n", (s_imu_ok != 0U) ? "ok" : "FAIL",
+           (unsigned)ArmImu_GetError());
 
 #if PWM_MEASURE_ENABLE
     BSP_PwmMeasure_Init();      /* 需要 PA0 与 PA6 短接 */
@@ -256,7 +135,10 @@ int main(void)
     if (BSP_Time_Take5ms()) {
         s_tick5++;              /* 每 5ms 加一，1 秒应到 200 */
 
-        (void)ArmHome_Poll(&g_motion);   /* 回零推进，1.5s 后自动结束 */
+        if (ArmHome_Poll(&g_motion) != 0U) {
+            /* 回零刚结束、机械臂静止：重新取倾角基准，避免用运动中的姿态做种子 */
+            ArmImu_ResetPitch();
+        }
 
         ArmImu_Poll();                   /* 内部 20Hz 采样 + 故障判定 */
 
@@ -267,19 +149,33 @@ int main(void)
 
     if ((BSP_Time_Ms() - s_last_sec) >= 1000U) {   /* 1Hz 自检打印 */
         s_last_sec = BSP_Time_Ms();
-        printf("ms=%lu tick5=%lu st=0x%02X\r\n",
+
+        /* 不用 %f：newlib-nano 默认不支持浮点格式化，省 Flash */
+        int tgt10 = (int)(BSP_Pwm_GetAngleDeg(PWM_J_ELBOW) * 10.0f);
+        int imu10 = (int)(ArmImu_GetPitch() * 10.0f);
+        int err10 = imu10 - tgt10;
+
+        printf("ms=%lu tick5=%lu st=0x%02X tgt=%d.%d imu=%d.%d err=%d.%d\r\n",
                (unsigned long)s_last_sec, (unsigned long)s_tick5,
-               (unsigned)ArmState_Pack());
+               (unsigned)ArmState_Pack(),
+               tgt10 / 10, (tgt10 < 0 ? -tgt10 : tgt10) % 10,
+               imu10 / 10, (imu10 < 0 ? -imu10 : imu10) % 10,
+               err10 / 10, (err10 < 0 ? -err10 : err10) % 10);
         s_tick5 = 0U;
+
+        /* 开机前 5 秒重复打印初始化结果：串口助手往往开得晚，一次容易错过 */
+        if (s_boot_cnt < 5U) {
+            s_boot_cnt++;
+            printf("[boot] imu=%s homing=%u\r\n",
+                   (s_imu_ok != 0U) ? "ok" : "FAIL",
+                   (unsigned)g_homing);
+        }
     }
 
 #if PWM_MEASURE_ENABLE
     BSP_PwmMeasure_Poll();      /* 1Hz 打印一次实测脉宽 */
 #endif
 
-#if CALIB_MODE
-    Calib_Console();            /* 标定控制台：串口单字符命令 */
-#endif
   }
   /* USER CODE END 3 */
 }

@@ -18,4 +18,12 @@ int16_t  BSP_Pwm_GetAngle10(pwm_joint_t j);
 void     BSP_Pwm_SetPulseUs(pwm_joint_t j, uint16_t us);   /* 调试：跳过映射 */
 uint16_t BSP_Pwm_GetPulseUs(pwm_joint_t j);
 
+/**
+ * @brief 当前命令角度换算成"物理角度"（度）
+ * @note  q 是 0~1800 的标称刻度，各关节实测脉宽跨度不同（q2 只有 1040µs），
+ *        按 2000µs≈180° 换算后物理角度只有标称的一部分。
+ *        与 MPU6050 实测倾角对比时用这个，不要直接用 q/10。
+ */
+float BSP_Pwm_GetAngleDeg(pwm_joint_t j);
+
 #endif
