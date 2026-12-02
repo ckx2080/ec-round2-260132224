@@ -117,11 +117,6 @@ uint8_t ArmMotion_Step(ArmMotion *m, uint32_t dt_ms)
     return done;
 }
 
-uint8_t ArmMotion_IsRunning(const ArmMotion *m)
-{
-    return m->running;
-}
-
 void ArmMotion_Abort(ArmMotion *m)
 {
     if (m == 0) {

@@ -23,9 +23,6 @@ uint8_t ArmImu_GetError(void);
 /** 主循环 5ms 调一次，内部限速到 20Hz */
 void ArmImu_Poll(void);
 
-/** 当前是否在正常读数（1 = 好，0 = 正在失败中） */
-uint8_t ArmImu_IsOk(void);
-
 /** 实测倾角（度，已减安装偏移） */
 float ArmImu_GetPitch(void);
 
@@ -34,8 +31,5 @@ void ArmImu_SetOffset(float deg);
 
 /** 重新取倾角基准：下一次采样以当前静止姿态为起点 */
 void ArmImu_ResetPitch(void);
-
-/** 运行中重新做零偏校准（需静止，可选） */
-void ArmImu_Recalibrate(void);
 
 #endif /* ARM_IMU_H */

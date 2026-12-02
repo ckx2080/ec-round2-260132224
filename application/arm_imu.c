@@ -23,6 +23,9 @@
 #define IMU_PERIOD_MS      50U     /* 20Hz */
 #define IMU_FAIL_TIMEOUT   1000U   /* 连续失败 1s 判故障 */
 
+/* 安装偏移（度）：让实测倾角与机械臂标称角对齐。实测后改这个数 */
+#define IMU_PITCH_OFFSET_DEG   (-17.4f)
+
 static uint8_t  s_ok;              /* 当前读数是否正常 */
 static uint32_t s_last_ms;         /* 上次采样时刻 */
 static uint32_t s_fail_since;      /* 首次失败时刻，0 = 无失败 */
@@ -49,7 +52,7 @@ uint8_t ArmImu_Init(void)
     s_last_ms      = 0U;
     s_fail_since   = 0U;
     s_fault_by_i2c = 0U;
-    s_offset       = 0.0f;
+    s_offset       = IMU_PITCH_OFFSET_DEG;
 
     /* 上电瞬间传感器可能还没准备好，重试几次再判失败 */
     for (uint8_t attempt = 0U; attempt < 5U; attempt++) {
@@ -121,11 +124,6 @@ void ArmImu_Poll(void)
     }
 }
 
-uint8_t ArmImu_IsOk(void)
-{
-    return s_ok;
-}
-
 float ArmImu_GetPitch(void)
 {
     return MPU6050_GetPitch() - s_offset;
@@ -138,11 +136,5 @@ void ArmImu_SetOffset(float deg)
 
 void ArmImu_ResetPitch(void)
 {
-    MPU6050_ResetPitch();
-}
-
-void ArmImu_Recalibrate(void)
-{
-    MPU6050_Calibrate(200U);
     MPU6050_ResetPitch();
 }
