@@ -18,4 +18,11 @@ void Protocol_Poll(void);
 /** 5ms 节拍里调：内部 50ms 发一次 0x10 状态帧 */
 void Protocol_ReportPoll(void);
 
+/* 调试计数：定位"收不到/发不出"用，正常后可删 */
+extern volatile uint32_t g_dbg_rx_bytes;   /* 收到的总字节数 */
+extern volatile uint32_t g_dbg_frames;     /* CRC 正确的帧数 */
+extern volatile uint32_t g_dbg_hb;         /* 收到的 0x23 次数 */
+extern volatile uint32_t g_dbg_tx_ok;      /* 发送成功次数 */
+extern volatile uint32_t g_dbg_tx_busy;    /* 发送被拒（忙）次数 */
+
 #endif /* PROTOCOL_H */

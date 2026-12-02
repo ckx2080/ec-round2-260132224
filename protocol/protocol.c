@@ -24,11 +24,11 @@
 
 /* 解析状态 */
 typedef enum {
-    ST_WAIT_A5 = 0,
-    ST_WAIT_TYPE,
-    ST_WAIT_LEN,
-    ST_WAIT_PAYLOAD,
-    ST_WAIT_CRC
+    ST_WAIT_A5 = 0,/*等帧头*/
+    ST_WAIT_TYPE,/*等类型字节*/
+    ST_WAIT_LEN,/*等长度字节*/
+    ST_WAIT_PAYLOAD, /*等载荷数据*/
+    ST_WAIT_CRC/*等校验字节*/
 } proto_state_t;
 
 static proto_state_t s_state;
@@ -37,9 +37,24 @@ static uint8_t s_len;
 static uint8_t s_idx;
 static uint8_t s_frame[3U + PROTO_MAX_PAYLOAD];  /* 帧头+类型+长度+载荷 */
 
+volatile uint32_t g_dbg_rx_bytes;
+volatile uint32_t g_dbg_frames;
+volatile uint32_t g_dbg_hb;
+volatile uint32_t g_dbg_tx_ok;
+volatile uint32_t g_dbg_tx_busy;
+
 static ArmMotion *s_motion;
+
+/* 发送双缓冲：CDC_Transmit_FS 只保存指针、异步发送，绝不能用栈上数组 */
+static uint8_t s_tx_buf[2][3U + PROTO_MAX_PAYLOAD + 1U];
+static uint8_t s_tx_idx;
 static uint32_t s_last_cmd_ms;      /* 上次收到 0x20 的时刻，0 = 从未收到 */
 static uint32_t s_last_report_ms;
+static uint32_t s_last_hb_ms;      /* 上次收到心跳的时刻 */
+static int16_t  s_last_tgt[PWM_J_NUM];   /* 上一帧目标，用于去重 */
+static uint16_t s_last_dur;
+static uint8_t  s_last_prof;
+static uint8_t  s_has_last;
 
 /* CRC8：多项式 0x07，初值 0，不反射，不异或 */
 static uint8_t crc8(const uint8_t *buf, uint16_t len)
@@ -72,11 +87,15 @@ static void put_i16(uint8_t *p, int16_t v)
 /* 组帧发送：A5 | type | len | payload | crc */
 static void send_frame(uint8_t type, const uint8_t *payload, uint8_t len)
 {
-    uint8_t frame[3U + PROTO_MAX_PAYLOAD + 1U];
+    uint8_t *frame;
 
     if (len > PROTO_MAX_PAYLOAD) {
         return;
     }
+
+    /* 两块轮换：上一帧还在 USB 里发的时候，下一帧写另一块 */
+    frame = s_tx_buf[s_tx_idx];
+    s_tx_idx = (uint8_t)(s_tx_idx ^ 1U);
 
     frame[0] = PROTO_HEAD;
     frame[1] = type;
@@ -86,28 +105,77 @@ static void send_frame(uint8_t type, const uint8_t *payload, uint8_t len)
     }
     frame[3U + len] = crc8(frame, (uint16_t)(3U + len));
 
-    (void)BSP_UsbCdc_Send(frame, (uint16_t)(4U + len));   /* 忙就丢，不重试 */
+    if (BSP_UsbCdc_Send(frame, (uint16_t)(4U + len)) != 0U) {
+        g_dbg_tx_ok++;
+    } else {
+        g_dbg_tx_busy++;
+    }
 }
 
-/* 0x20：目标角 + 时长 + 曲线类型（profile 本版忽略，统一按梯形） */
+/* 0x20：目标角 + 时长 + 曲线类型 */
 static void handle_target(const uint8_t *p)
 {
-    int16_t q[PWM_J_NUM];
+    int16_t  q[PWM_J_NUM];
     uint16_t dur;
+    uint8_t  prof;
+    uint8_t  same = 1U;
 
     for (uint8_t i = 0U; i < PWM_J_NUM; i++) {
         q[i] = get_i16(&p[2U * i]);
     }
-    dur = (uint16_t)((uint16_t)p[8] | ((uint16_t)p[9] << 8));
+    dur  = (uint16_t)((uint16_t)p[8] | ((uint16_t)p[9] << 8));
+    prof = p[10];
 
     if (g_fault || g_homing) {
         return;                      /* 故障/回零：拒绝，不打断 */
+    }
+
+    /* 先把目标钳到软限位内，避免"按超限距离规划、到输出才钳" */
+    for (uint8_t i = 0U; i < PWM_J_NUM; i++) {
+        int16_t qc = BSP_Pwm_ClampAngle10((pwm_joint_t)i, q[i]);
+        if (qc != q[i]) {
+            g_limit = 1;             /* 记录发生过钳位 */
+            q[i]    = qc;
+        }
     }
     if (dur > 5000U) {
         dur = 5000U;                 /* 上限，防坏帧让机械臂挪半分钟 */
     }
 
-    ArmMotion_Plan(s_motion, q, dur);
+    /* 上位机 20Hz 连发同一目标：不重规划，否则永远停在加速段 */
+    if (s_has_last != 0U) {
+        for (uint8_t i = 0U; i < PWM_J_NUM; i++) {
+            if (q[i] != s_last_tgt[i]) {
+                same = 0U;
+            }
+        }
+        if ((same != 0U) && (dur == s_last_dur) && (prof == s_last_prof)) {
+            s_last_cmd_ms = BSP_Time_Ms();   /* 刷新超时，但不重规划 */
+            g_cmd_timeout = 0;
+            return;
+        }
+    }
+
+    if (prof == 0U) {
+        /* 阶跃：直接到位，仅调试用。仍走映射，软限位有效 */
+        for (uint8_t i = 0U; i < PWM_J_NUM; i++) {
+            BSP_Pwm_SetAngle10((pwm_joint_t)i, q[i]);
+            s_motion->q_start[i] = q[i];
+            s_motion->q_end[i]   = q[i];
+            s_motion->q_cmd[i]   = q[i];
+        }
+        s_motion->running = 0U;
+        g_moving = 0;
+    } else {
+        ArmMotion_Plan(s_motion, q, dur);    /* 1 梯形，2 暂按梯形 */
+    }
+
+    for (uint8_t i = 0U; i < PWM_J_NUM; i++) {
+        s_last_tgt[i] = q[i];
+    }
+    s_last_dur  = dur;
+    s_last_prof = prof;
+    s_has_last  = 1U;
 
     s_last_cmd_ms = BSP_Time_Ms();
     g_cmd_timeout = 0;
@@ -168,8 +236,10 @@ static void dispatch(uint8_t type, const uint8_t *p, uint8_t len)
         }
         break;
 
-    case 0x23U:                      /* 心跳：原样回发 */
+    case 0x23U:                      /* 心跳：原样回发，并刷新链路存活计时 */
         send_frame(0x23U, p, len);
+        s_last_hb_ms  = BSP_Time_Ms();
+        g_cmd_timeout = 0;
         break;
 
     case 0x24U: {                    /* 版本查询：回 1.0 */
@@ -192,6 +262,10 @@ void Protocol_Init(ArmMotion *m)
     s_idx            = 0U;
     s_last_cmd_ms    = 0U;
     s_last_report_ms = 0U;
+    s_last_hb_ms     = 0U;
+    s_last_dur       = 0U;
+    s_last_prof      = 0U;
+    s_has_last       = 0U;
 }
 
 void Protocol_Poll(void)
@@ -201,6 +275,7 @@ void Protocol_Poll(void)
     /* 一次把缓冲里的字节处理完，避免一包要等好几圈 */
     while ((b = BSP_UsbCdc_GetByte()) >= 0) {
         uint8_t c = (uint8_t)b;
+        g_dbg_rx_bytes++;
 
         switch (s_state) {
         case ST_WAIT_A5:
@@ -239,6 +314,10 @@ void Protocol_Poll(void)
 
         case ST_WAIT_CRC:
             if (c == crc8(s_frame, (uint16_t)(3U + s_len))) {
+                g_dbg_frames++;
+                if (s_type == 0x23U) {
+                    g_dbg_hb++;
+                }
                 dispatch(s_type, &s_frame[3], s_len);
             }
             s_state = ST_WAIT_A5;            /* 对错都重新找帧头 */
@@ -250,9 +329,13 @@ void Protocol_Poll(void)
         }
     }
 
-    /* 3 秒没收到目标帧：保持姿态 + 置超时位 */
+    /* 3 秒没收到目标帧 或 没收到心跳：保持姿态 + 置超时位（bit5） */
     if ((s_last_cmd_ms != 0U) &&
         ((BSP_Time_Ms() - s_last_cmd_ms) >= PROTO_CMD_TIMEOUT_MS)) {
+        g_cmd_timeout = 1;
+    }
+    if ((s_last_hb_ms != 0U) &&
+        ((BSP_Time_Ms() - s_last_hb_ms) >= PROTO_CMD_TIMEOUT_MS)) {
         g_cmd_timeout = 1;
     }
 }
