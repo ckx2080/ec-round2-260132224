@@ -97,11 +97,6 @@ int16_t BSP_Pwm_GetAngle10(pwm_joint_t j)
     return (j < PWM_J_NUM) ? s_q_cmd[j] : 0;
 }
 
-uint16_t BSP_Pwm_GetPulseUs(pwm_joint_t j)
-{
-    return (j < PWM_J_NUM) ? s_pulse[j] : 0U;
-}
-
 int16_t BSP_Pwm_ClampAngle10(pwm_joint_t j, int16_t q10)
 {
     const pwm_cal_t *c;

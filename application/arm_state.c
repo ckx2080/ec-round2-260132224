@@ -34,7 +34,8 @@ uint8_t ArmState_Pack(void)
     if (g_moving)      b |= (1u << 3);
     if (g_i2c_fail)    b |= (1u << 4);
     if (g_cmd_timeout) b |= (1u << 5);
-    /* bit6~bit7 协议保留，g_limit 只在内部使用，不上报 */
+    if (g_limit)       b |= (1u << 6);   /* 保留位：软限位钳位标志（设计说明注明） */
+    /* bit7 保留，填 0 */
 
     return b;
 }

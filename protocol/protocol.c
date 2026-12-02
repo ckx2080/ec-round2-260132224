@@ -37,12 +37,6 @@ static uint8_t s_len;
 static uint8_t s_idx;
 static uint8_t s_frame[3U + PROTO_MAX_PAYLOAD];  /* 帧头+类型+长度+载荷 */
 
-volatile uint32_t g_dbg_rx_bytes;
-volatile uint32_t g_dbg_frames;
-volatile uint32_t g_dbg_hb;
-volatile uint32_t g_dbg_tx_ok;
-volatile uint32_t g_dbg_tx_busy;
-
 static ArmMotion *s_motion;
 
 /* 发送双缓冲：CDC_Transmit_FS 只保存指针、异步发送，绝不能用栈上数组 */
@@ -105,11 +99,7 @@ static void send_frame(uint8_t type, const uint8_t *payload, uint8_t len)
     }
     frame[3U + len] = crc8(frame, (uint16_t)(3U + len));
 
-    if (BSP_UsbCdc_Send(frame, (uint16_t)(4U + len)) != 0U) {
-        g_dbg_tx_ok++;
-    } else {
-        g_dbg_tx_busy++;
-    }
+    (void)BSP_UsbCdc_Send(frame, (uint16_t)(4U + len));   /* 入队，满则丢最旧 */
 }
 
 /* 0x20：目标角 + 时长 + 曲线类型 */
@@ -275,7 +265,6 @@ void Protocol_Poll(void)
     /* 一次把缓冲里的字节处理完，避免一包要等好几圈 */
     while ((b = BSP_UsbCdc_GetByte()) >= 0) {
         uint8_t c = (uint8_t)b;
-        g_dbg_rx_bytes++;
 
         switch (s_state) {
         case ST_WAIT_A5:
@@ -314,10 +303,6 @@ void Protocol_Poll(void)
 
         case ST_WAIT_CRC:
             if (c == crc8(s_frame, (uint16_t)(3U + s_len))) {
-                g_dbg_frames++;
-                if (s_type == 0x23U) {
-                    g_dbg_hb++;
-                }
                 dispatch(s_type, &s_frame[3], s_len);
             }
             s_state = ST_WAIT_A5;            /* 对错都重新找帧头 */
@@ -338,6 +323,8 @@ void Protocol_Poll(void)
         ((BSP_Time_Ms() - s_last_hb_ms) >= PROTO_CMD_TIMEOUT_MS)) {
         g_cmd_timeout = 1;
     }
+
+    BSP_UsbCdc_Poll();               /* 推进发送队列（不阻塞） */
 }
 
 void Protocol_ReportPoll(void)

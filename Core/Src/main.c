@@ -74,6 +74,19 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+
+/* 复位原因解码：开机自检行用（T0） */
+static const char *Boot_ResetReason(uint32_t csr)
+{
+    if ((csr & RCC_CSR_PORRSTF)  != 0U) { return "POR"; }
+    if ((csr & RCC_CSR_PINRSTF)  != 0U) { return "PIN"; }
+    if ((csr & RCC_CSR_SFTRSTF)  != 0U) { return "SW"; }
+    if ((csr & RCC_CSR_IWDGRSTF) != 0U) { return "IWDG"; }
+    if ((csr & RCC_CSR_WWDGRSTF) != 0U) { return "WWDG"; }
+    if ((csr & RCC_CSR_LPWRRSTF) != 0U) { return "LPWR"; }
+    return "UNKNOWN";
+}
+
 /* USER CODE END 0 */
 
 /**
@@ -112,6 +125,13 @@ int main(void)
   MX_TIM3_Init();
   MX_TIM4_Init();
   /* USER CODE BEGIN 2 */
+    /* T0 自检行：工程名 / 系统时钟 / 复位原因 */
+    printf("[boot] %s clk=%luHz rst=%s\r\n",
+           "ec-round2-260132224",
+           (unsigned long)SystemCoreClock,
+           Boot_ResetReason(RCC->CSR));
+    RCC->CSR |= RCC_CSR_RMVF;          /* 清复位标志 */
+
     BSP_Time_Init();
     ArmState_Init();
     Protocol_Init(&g_motion);   /* 协议层绑定轨迹对象 */
@@ -197,11 +217,6 @@ int main(void)
                imu10 / 10, (imu10 < 0 ? -imu10 : imu10) % 10,
                err10 / 10, (err10 < 0 ? -err10 : err10) % 10);
         s_tick5 = 0U;
-
-        printf("dbg rx=%lu frm=%lu hb=%lu tx=%lu busy=%lu\r\n",
-               (unsigned long)g_dbg_rx_bytes, (unsigned long)g_dbg_frames,
-               (unsigned long)g_dbg_hb, (unsigned long)g_dbg_tx_ok,
-               (unsigned long)g_dbg_tx_busy);
 
         /* 开机前 5 秒重复打印初始化结果：串口助手往往开得晚，一次容易错过 */
         if (s_boot_cnt < 5U) {
