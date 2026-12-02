@@ -5,6 +5,10 @@
 
 #include "bsp_usb_cdc.h"
 #include "usbd_cdc_if.h"
+#include "usbd_cdc.h"
+
+/* 定义在 usbd_cdc_if.c，用于查询 USB 状态与发送缓冲 */
+extern USBD_HandleTypeDef hUsbDeviceFS;
 
 #define CDC_RX_BUF_SIZE   128U      /* 2 个 64 字节包，够用 */
 
@@ -40,9 +44,33 @@ int16_t BSP_UsbCdc_GetByte(void)
 
 uint8_t BSP_UsbCdc_Send(const uint8_t *data, uint16_t len)
 {
+    USBD_CDC_HandleTypeDef *hcdc;
+    static uint32_t s_busy_since;
+
     if (data == 0) {
         return 0U;
     }
-    /* 忙(USBD_BUSY)或未连接时直接返回 0，调用者丢帧即可，不阻塞 */
+
+    /* 未枚举/未配置：直接丢，别去碰 pClassData（可能为 NULL） */
+    if (hUsbDeviceFS.dev_state != USBD_STATE_CONFIGURED) {
+        return 0U;
+    }
+    hcdc = (USBD_CDC_HandleTypeDef *)hUsbDeviceFS.pClassData;
+    if (hcdc == 0) {
+        return 0U;
+    }
+
+    /* TxState 卡在 1（上一帧没人取）：超过 100ms 强制复位，避免永久死锁 */
+    if (hcdc->TxState != 0U) {
+        if (s_busy_since == 0U) {
+            s_busy_since = HAL_GetTick();
+        } else if ((HAL_GetTick() - s_busy_since) > 100U) {
+            hcdc->TxState = 0U;
+            s_busy_since  = 0U;
+        }
+        return 0U;
+    }
+    s_busy_since = 0U;
+
     return (CDC_Transmit_FS((uint8_t *)data, len) == USBD_OK) ? 1U : 0U;
 }
