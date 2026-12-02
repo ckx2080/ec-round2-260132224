@@ -61,6 +61,8 @@ static uint32_t  s_last_sec;    /* 上次打印的秒数 */
 static ArmMotion g_motion;      /* 回零与日常运动共用同一个轨迹对象 */
 static uint8_t   s_imu_ok;      /* IMU 初始化结果，开机前 5 秒重复打印 */
 static uint8_t   s_boot_cnt;
+static uint16_t  s_led_cnt;     /* LED 闪烁分频（500ms） */
+static uint8_t   s_key_prev;    /* 按键上次电平，用于下降沿 */
 
 /* USER CODE END PV */
 
@@ -124,6 +126,17 @@ int main(void)
     BSP_PwmMeasure_Init();      /* 需要 PA0 与 PA6 短接 */
 #endif
 
+    /* 外接状态灯：PA4 -> 330R -> LED -> GND（板载 RGB 在 PA1~PA3，被舵机占用） */
+    {
+        GPIO_InitTypeDef io = {0};
+        io.Mode  = GPIO_MODE_OUTPUT_PP;
+        io.Pull  = GPIO_NOPULL;
+        io.Speed = GPIO_SPEED_FREQ_LOW;
+        io.Pin   = GPIO_PIN_4;
+        HAL_GPIO_Init(GPIOA, &io);
+        HAL_GPIO_WritePin(GPIOA, GPIO_PIN_4, GPIO_PIN_RESET);
+    }
+
     ArmHome_Start(&g_motion, ARM_HOME_DURATION_MS);   /* 上电自动回零 */
   /* USER CODE END 2 */
 
@@ -136,6 +149,13 @@ int main(void)
     /* USER CODE BEGIN 3 */
     if (BSP_Time_Take5ms()) {
         s_tick5++;              /* 每 5ms 加一，1 秒应到 200 */
+
+        /* T0：LED 1Hz 闪烁（500ms 翻转），PC13 与外接 PA4 同步 */
+        if (++s_led_cnt >= 100U) {
+            s_led_cnt = 0U;
+            HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
+            HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_4);
+        }
 
         if (ArmHome_Poll(&g_motion) != 0U) {
             /* 回零刚结束、机械臂静止：重新取倾角基准，避免用运动中的姿态做种子 */
@@ -150,6 +170,16 @@ int main(void)
         }
     }
 
+    /* T0：按键翻转 LED（PB0 上拉，按下为低，下降沿触发） */
+    {
+        uint8_t key = (HAL_GPIO_ReadPin(KEY_GPIO_Port, KEY_Pin) == GPIO_PIN_RESET) ? 1U : 0U;
+        if ((key != 0U) && (s_key_prev == 0U)) {
+            HAL_GPIO_TogglePin(LED_GPIO_Port, LED_Pin);
+            HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_4);
+        }
+        s_key_prev = key;
+    }
+
     Protocol_Poll();                 /* 解析收到的字节 */
 
     if ((BSP_Time_Ms() - s_last_sec) >= 1000U) {   /* 1Hz 自检打印 */
@@ -160,13 +190,18 @@ int main(void)
         int imu10 = (int)(ArmImu_GetPitch() * 10.0f);
         int err10 = imu10 - tgt10;
 
-        printf("ms=%lu tick5=%lu st=0x%02X tgt=%d.%d imu=%d.%d err=%d.%d\r\n",
+        printf("ms=%lu tick5=%lu st=0x%02X lim=%u tgt=%d.%d imu=%d.%d err=%d.%d\r\n",
                (unsigned long)s_last_sec, (unsigned long)s_tick5,
-               (unsigned)ArmState_Pack(),
+               (unsigned)ArmState_Pack(), (unsigned)g_limit,
                tgt10 / 10, (tgt10 < 0 ? -tgt10 : tgt10) % 10,
                imu10 / 10, (imu10 < 0 ? -imu10 : imu10) % 10,
                err10 / 10, (err10 < 0 ? -err10 : err10) % 10);
         s_tick5 = 0U;
+
+        printf("dbg rx=%lu frm=%lu hb=%lu tx=%lu busy=%lu\r\n",
+               (unsigned long)g_dbg_rx_bytes, (unsigned long)g_dbg_frames,
+               (unsigned long)g_dbg_hb, (unsigned long)g_dbg_tx_ok,
+               (unsigned long)g_dbg_tx_busy);
 
         /* 开机前 5 秒重复打印初始化结果：串口助手往往开得晚，一次容易错过 */
         if (s_boot_cnt < 5U) {
