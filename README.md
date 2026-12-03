@@ -30,6 +30,7 @@ openocd -f interface/cmsis-dap.cfg -f target/stm32f1x.cfg \
 | [供电与接口安全检查表](docs/安全检查表.md) | 8 项逐条回答 + 原理图标注位置 |
 | [采购清单与实际花销](COST.md) | 单价、返工记录与成本说明 |
 | [原理图（PDF）](docs/原理图-野火小智F103C8双USB.pdf) | 野火小智 F103C8 核心板 双 USB 款 |
+| [ArmHost 联调配置](docs/ArmHost配置.md) | 上位机限位/曲线/时长与固件的对齐参数 |
 | [AI 使用记录](AI.MD) | 逐条对应 `git log --grep="^AI:"` |
 
 ---
