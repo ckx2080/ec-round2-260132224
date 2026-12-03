@@ -14,11 +14,23 @@ cmake --preset Debug
 cmake --build --preset Debug
 
 # 2. 烧录（本项目用 OpenOCD + ST-Link）
-openocd -f interface/stlink.cfg -f target/stm32f1x.cfg \
+openocd -f interface/cmsis-dap.cfg -f target/stm32f1x.cfg \
         -c "program build/Debug/<工程名>.elf verify reset exit"
 ```
 
 > 验收会在干净目录用 `cmake --preset Release && cmake --build --preset Release` 重建（任务书 3.3）。
+
+---
+
+## 文档索引
+
+| 文档 | 内容 |
+|---|---|
+| [设计说明](docs/设计说明.md) | 系统框图、插补算法与参数、关键取舍、采购与实测 |
+| [供电与接口安全检查表](docs/安全检查表.md) | 8 项逐条回答 + 原理图标注位置 |
+| [采购清单与实际花销](COST.md) | 单价、返工记录与成本说明 |
+| [原理图（PDF）](docs/原理图-野火小智F103C8双USB.pdf) | 野火小智 F103C8 核心板 双 USB 款 |
+| [AI 使用记录](AI.MD) | 逐条对应 `git log --grep="^AI:"` |
 
 ---
 
@@ -54,7 +66,7 @@ openocd -f interface/stlink.cfg -f target/stm32f1x.cfg \
 | USB D− | PA11 | USB_FS | CDC，VID/PID = 0x0483 / 0x5740 |
 | USB D+ | PA12 | USB_FS | |
 | 按键 | PB0 | GPIO 输入 | 模式切换，内部上拉 |
-| LED | PC13 | GPIO 输出 | 1Hz 心跳 |
+| 状态灯 | **PA4** | GPIO 输出 | 外接 LED（330Ω 到 GND），1Hz 闪烁；板载 RGB 在 PA1~PA3，与舵机 PWM 复用 |
 
 电源：舵机独立 5V/3A，与主控**共地**；禁止从板载 3V3/5V 取电驱动舵机。
 
