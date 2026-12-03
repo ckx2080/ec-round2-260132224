@@ -7,7 +7,7 @@
 
 | 工具 | 版本/模型 | 使用时段 |
 |---|---|---|
-| DeepSeek（对话式，含文件访问） | DeepSeek 系列模型；会话内可直接读写仓库文件 | 2026-11-19 ~ 2026-11-20 |
+| DeepSeek（对话式，含文件访问） | DeepSeek 系列模型；会话内可直接读写仓库文件 | 2026-11-19 ~ 2026-12-03 |
 | STM32CubeMX 内置生成器 | 6.18.0（非 LLM，仅代码生成器） | 2026-11-20 |
 
 ## 二、使用记录
@@ -20,6 +20,14 @@
 | 11-20 | `bsp/bsp_pwm_measure.c/.h`、`Core/Src/main.c`、`CMakeLists.txt` | 把捕获回调抽成独立 bsp 模块、main 精简为三处调用、注册源文件与 include | 采用（宏默认 1，交付前可置 0） | 宏=1 构建通过且 `arm-none-eabi-nm` 可见 `T BSP_PwmMeasure_Init/Poll`；宏=0 时符号消失、Flash 由 43276B 降到 37576B | `3e32dde` |
 | 11-20 | CubeMX 配置（TIM2 50Hz / TIM3 捕获 / I2C 400kHz / USB CDC） | 仅提供配置步骤与参数建议，未生成代码 | 采用（由本人在 CubeMX 内操作） | 逐项核对 `tim.c`（PSC=35, ARR=39999）、`i2c.c`（400000）、`usbd_desc.c`（VID 0x483 / PID 0x5740） | `700446a`、`6668588` |
 | 11-23 | `bsp/bsp_pwm.c`、`Core/Src/main.c`、`CMakeLists.txt`、`application/arm_motion.h` | 新增 `pulse_safe` 每关节安全位与反算逻辑、串口标定控制台（CALIB_MODE）、注册 `arm_motion.c` 并链接 libm | 采用（标定数值为本人实测，AI 只改结构与命令分发） | 编译通过（FLASH 46452B）；上电四轴停在 1500/1980/2000/1495µs，不再顶机械极限；控制台 `o` 键超限时脉宽被钳到 `pulse_max` | `6fdc3c0` |
+| 11-30 | `components/devices/mpu6050.c/.h`、`application/arm_imu.c/.h`、`bsp/bsp_pwm.c/.h`、`Core/Src/main.c` | 移植 MPU6050 驱动（HAL 版、只校陀螺零偏、总线恢复、互补滤波）；新增 `arm_imu` 应用层（初始化重试、I²C 扫描、连续失败 1s 判故障并自愈）；新增 `BSP_Pwm_GetAngleDeg` | 采用 | 串口 1Hz 打印 `tgt/imu/err`；拔 SDA 后 1s 内 `st` 应出现 bit2+bit4（0x14），重插后自动回 `0x00` | `1a18db7` |
+| 11-30 | `bsp/bsp_usb_cdc.c/.h`、`protocol/protocol.c/.h`、`USB_DEVICE/App/usbd_cdc_if.c`、`Core/Src/main.c` | CDC 环形缓冲、帧解析状态机（A5/type/len/payload/CRC8）、0x10 上报组帧、0x20/0x21/0x22/0x23/0x24 分发 | 采用 | 发 `A5 20 0B 84 03 78 05 B0 04 2C 01 20 03 01 0C`，机械臂 800ms 到位且期间 `st=0x08`；ArmHost 能收到 0x10 | `b7ca24e` |
+| 12-01 | `USB_DEVICE/App/usbd_cdc_if.c`、`bsp/bsp_usb_cdc.c` | 在 `CDC_Receive_FS` 补接收钩子；发送前检查 `dev_state`/`pClassData`；`TxState` 卡住 100ms 强制复位 | 采用 | 修复前 `dbg rx=0`、busy 持续增长；修复后 rx 每秒 +5（心跳帧 5 字节）、tx 20/s，busy 不再增长 | `7c1712f` |
+| 12-01 | `bsp/bsp_pwm.c/.h` | 新增 `BSP_Pwm_ClampAngle10`（只判断、不改输出），供上层在规划前钳位 | 采用 | 编译通过并被 `protocol` 调用；发超限角度时 `lim=1`、目标被钳到软限位 | `cce4846` |
+| 12-01 | `protocol/protocol.c/.h` | 发送改静态双缓冲、0x23 心跳纳入 3s 超时、0x20 目标帧去重、规划前钳位、profile 0/1 分支 | 采用 | 上位机 1Hz 心跳可回显且不再报警；20Hz 连发同一目标不再反复重启运动 | `fecf7b5` |
+| 12-01 | `application/arm_imu.c/.h`、`application/arm_motion.c/.h` | IMU 安装偏移常量化（−17.4°）；补 `ArmMotion_Abort` 声明；删除无调用者的 `ArmImu_IsOk`/`Recalibrate`/`ArmMotion_IsRunning` | 采用 | 零位 `tgt=0.0` 时 `imu`/`err` 收敛到 ±0.3° 内 | `db98adf` |
+| 12-01 | `Core/Src/main.c` | PA4 外接状态灯 1Hz 闪烁、按键 PB0 翻转、1Hz 行增加 `lim`、新增 `dbg` 计数行 | 采用 | PA4 外接 LED 1Hz 闪烁；按 PB0 状态翻转；`dbg` 行数值随收发变化 | `de1f0c4` |
+| 12-02 | `Core/Src/main.c`、`application/arm_state.c`、`bsp/bsp_pwm.c`、`bsp/bsp_usb_cdc.c/.h`、`protocol/protocol.c/.h` | 开机自检行（工程名/SystemCoreClock/复位原因）、`g_limit` 上报 bit6、4 帧发送队列满丢最旧、删除调试计数与未使用接口 | 采用 | Debug 60076B / Release 32756B 编译通过；开机首行 `[boot] ec-round2-260132224 clk=72000000Hz rst=POR`；按复位键后 `rst=SW` | `54aaf12` |
 
 > 验证方式要求可复现：写清“用什么测、测出什么数、判据是多少”，不要只写“测试通过”。
 
@@ -31,6 +39,8 @@
 | 用 `TMPDIR` 解决 gcc 临时文件失败 | Windows 版 gcc 不读 `TMPDIR`，实测无效；改为在 `env.cmd`/`env.ps1`/任务里重定向 `TMP`/`TEMP` |
 | PWM Input 模式（硬件同时给周期与高电平） | HAL 无封装，需直接操作寄存器；改用单通道切换极性，代码更易讲解与调试 |
 | `fputc` 重定向 printf | 那是 Keil/ARMCC 的路径，GCC + newlib 只认 `_write`，照抄会编译通过但无输出 |
+| 发送时用栈上数组 | `CDC_Transmit_FS` 异步持有指针，栈数组函数返回即失效；改为静态双缓冲 + 发送队列 |
+| 限位只做输出侧钳位 | 会导致按超限距离规划、插补时间与速度分配错误；改为规划前钳位，输出侧保留硬钳位 |
 
 ## 四、声明
 
@@ -40,3 +50,5 @@
 - `_write`：newlib 的 printf 最终收敛到该系统调用，nano.specs 下不实现会导致无输出。
 - PWM 启动顺序：先写 CCR 再 `HAL_TIM_PWM_Start`，否则上电瞬间输出 0µs 会顶到限位。
 - 任务配置：为什么把 TMP/TEMP 指到工具链目录（本机 gcc 无法在 %TEMP% 建临时文件）。
+- 发送双缓冲：USB 发送是异步的，缓冲区必须活到 `DataIn` 完成。
+- 状态位 bit6：协议保留位，用于上报"发生软限位钳位"，已在设计说明中标注扩展。
