@@ -29,6 +29,8 @@
 | 12-01 | `Core/Src/main.c` | PA4 外接状态灯 1Hz 闪烁、按键 PB0 翻转、1Hz 行增加 `lim`、新增 `dbg` 计数行 | 采用 | PA4 外接 LED 1Hz 闪烁；按 PB0 状态翻转；`dbg` 行数值随收发变化 | `de1f0c4` |
 | 12-02 | `Core/Src/main.c`、`application/arm_state.c`、`bsp/bsp_pwm.c`、`bsp/bsp_usb_cdc.c/.h`、`protocol/protocol.c/.h` | 开机自检行（工程名/SystemCoreClock/复位原因）、`g_limit` 上报 bit6、4 帧发送队列满丢最旧、删除调试计数与未使用接口 | 采用 | Debug 60076B / Release 32756B 编译通过；开机首行 `[boot] ec-round2-260132224 clk=72000000Hz rst=POR`；按复位键后 `rst=SW` | `54aaf12` |
 
+| 12-03 | `application/arm_motion.c/.h`、`protocol/protocol.c` | 补 S 曲线速度规划（profile=2）：五次多项式 `s(u)=6u^5-15u^4+10u^3`，按峰值速度 1.875/T 与峰值加速度 5.7735/T² 逐轴反推最短时间；新增 `ArmMotion_PlanEx` 与 `profile` 字段 | 采用 | 数值验证：s(0)=0、s(1)=1、单调递增，峰值速度 1.8750、峰值加速度 5.7735（与理论值一致）；编译 Debug 60620B / Release 见提交说明 | 0665bf0 |
+
 > 验证方式要求可复现：写清“用什么测、测出什么数、判据是多少”，不要只写“测试通过”。
 
 ## 三、未采用的部分
