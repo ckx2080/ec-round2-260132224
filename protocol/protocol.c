@@ -157,7 +157,9 @@ static void handle_target(const uint8_t *p)
         s_motion->running = 0U;
         g_moving = 0;
     } else {
-        ArmMotion_Plan(s_motion, q, dur);    /* 1 梯形，2 暂按梯形 */
+        /* 1 梯形 / 2 S 曲线；其它值按梯形兜底 */
+        ArmMotion_PlanEx(s_motion, q, dur,
+                         (prof == ARM_PROFILE_S) ? ARM_PROFILE_S : ARM_PROFILE_TRAP);
     }
 
     for (uint8_t i = 0U; i < PWM_J_NUM; i++) {
