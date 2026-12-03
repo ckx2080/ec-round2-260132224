@@ -120,6 +120,8 @@ static void handle_target(const uint8_t *p)
         return;                      /* 故障/回零：拒绝，不打断 */
     }
 
+    g_limit = 0;                     /* 本帧重新判定，避免标志永久粘住 */
+
     /* 先把目标钳到软限位内，避免"按超限距离规划、到输出才钳" */
     for (uint8_t i = 0U; i < PWM_J_NUM; i++) {
         int16_t qc = BSP_Pwm_ClampAngle10((pwm_joint_t)i, q[i]);
@@ -135,7 +137,9 @@ static void handle_target(const uint8_t *p)
     /* 上位机 20Hz 连发同一目标：不重规划，否则永远停在加速段 */
     if (s_has_last != 0U) {
         for (uint8_t i = 0U; i < PWM_J_NUM; i++) {
-            if (q[i] != s_last_tgt[i]) {
+            int16_t dq = (int16_t)(q[i] - s_last_tgt[i]);
+            /* 0.2° 死区：上位机 20Hz 重发时的量化抖动不触发重规划 */
+            if ((dq > 2) || (dq < -2)) {
                 same = 0U;
             }
         }

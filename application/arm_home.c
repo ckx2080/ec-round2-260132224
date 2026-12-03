@@ -25,7 +25,8 @@ uint8_t ArmHome_Poll(ArmMotion *m)
         return 0U;
     }
 
-    if (ArmMotion_Step(m, 5U) != 0U) {
+    /* 插补由 main 的 5ms 节拍统一推进，这里只判断是否到位 */
+    if (m->running == 0U) {
         g_homing = 0;                   /* 到位 */
         return 1U;
     }

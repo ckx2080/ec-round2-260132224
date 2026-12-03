@@ -177,6 +177,9 @@ int main(void)
             HAL_GPIO_TogglePin(GPIOA, GPIO_PIN_4);
         }
 
+        /* 所有运动（回零 / 上位机目标 / 按键）都靠这一拍推进 */
+        (void)ArmMotion_Step(&g_motion, 5U);
+
         if (ArmHome_Poll(&g_motion) != 0U) {
             /* 回零刚结束、机械臂静止：重新取倾角基准，避免用运动中的姿态做种子 */
             ArmImu_ResetPitch();
