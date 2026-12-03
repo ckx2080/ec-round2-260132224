@@ -29,11 +29,13 @@
 | 12-01 | `Core/Src/main.c` | PA4 外接状态灯 1Hz 闪烁、按键 PB0 翻转、1Hz 行增加 `lim`、新增 `dbg` 计数行 | 采用 | PA4 外接 LED 1Hz 闪烁；按 PB0 状态翻转；`dbg` 行数值随收发变化 | `de1f0c4` |
 | 12-02 | `Core/Src/main.c`、`application/arm_state.c`、`bsp/bsp_pwm.c`、`bsp/bsp_usb_cdc.c/.h`、`protocol/protocol.c/.h` | 开机自检行（工程名/SystemCoreClock/复位原因）、`g_limit` 上报 bit6、4 帧发送队列满丢最旧、删除调试计数与未使用接口 | 采用 | Debug 60076B / Release 32756B 编译通过；开机首行 `[boot] ec-round2-260132224 clk=72000000Hz rst=POR`；按复位键后 `rst=SW` | `54aaf12` |
 
-| 12-03 | `application/arm_motion.c/.h`、`protocol/protocol.c` | 补 S 曲线速度规划（profile=2）：五次多项式 `s(u)=6u^5-15u^4+10u^3`，按峰值速度 1.875/T 与峰值加速度 5.7735/T² 逐轴反推最短时间；新增 `ArmMotion_PlanEx` 与 `profile` 字段 | 采用 | 数值验证：s(0)=0、s(1)=1、单调递增，峰值速度 1.8750、峰值加速度 5.7735（与理论值一致）；编译 Debug 60620B / Release 见提交说明 | 0665bf0 |
+| 12-03 | `application/arm_motion.c/.h`、`protocol/protocol.c` | 补 S 曲线速度规划（profile=2）：五次多项式 `s(u)=6u^5-15u^4+10u^3`，按峰值速度 1.875/T 与峰值加速度 5.7735/T² 逐轴反推最短时间；新增 `ArmMotion_PlanEx` 与 `profile` 字段 | 采用 | 数值验证：s(0)=0、s(1)=1、单调递增，峰值速度 1.8750、峰值加速度 5.7735（与理论值一致）；编译 Debug 60620B / Release 见提交说明 | `0665bf0` |
 
 | 12-03 | `Core/Src/main.c`、`application/arm_home.c`、`protocol/protocol.c` | 修复“插补无推进者”：5ms 节拍无条件调用 `ArmMotion_Step`，回零 Poll 只判定是否结束；`g_limit` 按帧刷新；目标比较加 0.2° 死区 | 采用 | 选 S 曲线/梯形时按 duration 平滑运动（此前完全不动），阶跃仍立即到位；运动中状态帧 `q` 滞后于 `tgt` | `cc50e09` |
 | 12-03 | `bsp/bsp_pwm.c`、`docs/设计说明.md` | 软限位内收：脉宽区间由实测极限 500/2500 等内收到 550/2450 等，避免 q=0/1800 时顶死结构导致堵转抖动 | 采用 | 上电静止时底座无嗡嗡声；手推连杆余量约 4~5°；1Hz 行 tgt 仍为 0.0 | `9b9a67d` |
 | 12-03 | `docs/ArmHost配置.md`、`README.md` | 记录上位机联调配置：限位与固件对齐、曲线/时长建议、最短耗时表 | 采用 | 上位机 MinDeg 改为 [0,0,0,0]；发 0° 不再触发底座钳位与抖动 | `0abc8da` |
+| 12-03 | `docs/设计说明.md`、`docs/安全检查表.md`、`COST.md`、`AI.MD` | 生成设计说明（框图/插补参数/关键取舍/资源实测）、采购清单与实际花销、安全检查表 8 项回答，并补 8 条历史 AI 记录 | 采用 | 参数取自代码实测（脉宽表、v/a 限速、Release 32756B）；安全检查表 8 项均能对着原理图指认 | `a533dbb` |
+| 12-03 | `docs/原理图-野火小智F103C8双USB.pdf`、`README.md`、`LOG.md` | 原理图 PDF 入库、删除过期 LOG.md、README 增加文档索引并把状态灯改为 PA4 外接、烧录接口改 cmsis-dap | 采用 | PDF 328651 B 入库；设计说明/安全检查表/README 三处链接指向同一文件 | `a220321` |
 > 验证方式要求可复现：写清“用什么测、测出什么数、判据是多少”，不要只写“测试通过”。
 
 ## 三、未采用的部分
