@@ -45,6 +45,11 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
+/* T4：1Hz 行里与实测倾角对比的关节（传感器装在哪根连杆就选哪根） */
+#define IMU_CMP_JOINT   PWM_J_SHOULDER
+
+
+
 
 /* USER CODE END PD */
 
@@ -209,7 +214,7 @@ int main(void)
         s_last_sec = BSP_Time_Ms();
 
         /* 不用 %f：newlib-nano 默认不支持浮点格式化，省 Flash */
-        int tgt10 = (int)(BSP_Pwm_GetAngleDeg(PWM_J_ELBOW) * 10.0f);
+        int tgt10 = (int)(BSP_Pwm_GetAngleDeg(IMU_CMP_JOINT) * 10.0f);
         int imu10 = (int)(ArmImu_GetPitch() * 10.0f);
         int err10 = imu10 - tgt10;
 
