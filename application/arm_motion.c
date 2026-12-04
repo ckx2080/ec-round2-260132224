@@ -66,7 +66,8 @@ void ArmMotion_PlanEx(ArmMotion *m, const int16_t q_tgt[PWM_J_NUM],
         int32_t d;
 
         m->q_start[i] = BSP_Pwm_GetAngle10((pwm_joint_t)i);
-        m->q_end[i]   = q_tgt[i];
+        /* 目标也先按软限位钳位：调用者漏钳时，规划端点不会越界 */
+        m->q_end[i]   = BSP_Pwm_ClampAngle10((pwm_joint_t)i, q_tgt[i]);
         m->q_cmd[i]   = m->q_start[i];
 
         d = (int32_t)m->q_end[i] - (int32_t)m->q_start[i];

@@ -8,21 +8,24 @@
 
 typedef struct {
     uint32_t ch;          /* TIM2 通道 */
-    int16_t  q_min;       /* 软限位下限 0.1° */
-    int16_t  q_max;       /* 软限位上限 0.1° */
-    uint16_t pulse_min;   /* q_min 对应脉宽 µs（实测） */
-    uint16_t pulse_max;   /* q_max 对应脉宽 µs（实测） */
+    int16_t  q_min;       /* 映射端点：脉宽 pulse_min 对应的刻度 */
+    int16_t  q_max;       /* 映射端点：脉宽 pulse_max 对应的刻度 */
+    uint16_t pulse_min;   /* q_min 对应脉宽 µs（实测，已内收） */
+    uint16_t pulse_max;   /* q_max 对应脉宽 µs（实测，已内收） */
     uint16_t pulse_safe;  /* 上电安全位 µs（取实测区间中点，别顶结构） */
     int8_t   dir;         /* +1 角度增大脉宽增大；-1 反向 */
+    int16_t  q_lim_min;   /* 软限位下限（0.1°，可小于映射端点） */
+    int16_t  q_lim_max;   /* 软限位上限（0.1°，可小于映射端点） */
 } pwm_cal_t;
 
 /* 标定表：2026-11-23 实测机械极限为 500/2500 等；软限位在此基础上两端内收
  * 50~60µs，避免 q=0/1800 时舵机顶死结构（会堵转发热、嗡嗡抖）        */
 static const pwm_cal_t s_cal[PWM_J_NUM] = {
-    { TIM_CHANNEL_1,   0, 1800,  550, 2450, 1500, +1 },   /* 实测极限 500 / 2500 */
-    { TIM_CHANNEL_2,   0, 1800, 1510, 2450, 1980, +1 },   /* 实测极限 1460 / 2500 */
-    { TIM_CHANNEL_3,   0, 1800, 1550, 2450, 2000, +1 },   /* 实测极限 1500 / 2500 */
-    { TIM_CHANNEL_4,   0, 1800, 1390, 1600, 1495, +1 },   /* 实测极限 1340 / 1650 */
+    /* ch,          q_min, q_max, pulse_min, pulse_max, safe, dir, lim_min, lim_max */
+    { TIM_CHANNEL_1,   0, 1800,  550, 2450, 1500, +1,    0, 1800 },  /* 实测极限 500 / 2500 */
+    { TIM_CHANNEL_2,   0, 1800, 1510, 2450, 1980, +1,    0, 1800 },  /* 实测极限 1460 / 2500 */
+    { TIM_CHANNEL_3,   0, 1800, 1550, 2450, 2000, +1,    0, 1350 },  /* 肘：软限位 135° */
+    { TIM_CHANNEL_4,   0, 1800, 1390, 1600, 1495, +1,    0, 1800 },  /* 实测极限 1340 / 1650 */
 };
 
 static int16_t  s_q_cmd[PWM_J_NUM];    /* 当前命令角度（给状态帧用） */
@@ -72,8 +75,8 @@ void BSP_Pwm_SetAngle10(pwm_joint_t j, int16_t q10)
     const pwm_cal_t *c = &s_cal[j];
 
     /* 1. 软限位钳位（发生钳位时置位，供状态帧与答辩留痕） */
-    if (q10 < c->q_min) { q10 = c->q_min; g_limit = 1; }
-    if (q10 > c->q_max) { q10 = c->q_max; g_limit = 1; }
+    if (q10 < c->q_lim_min) { q10 = c->q_lim_min; g_limit = 1; }
+    if (q10 > c->q_lim_max) { q10 = c->q_lim_max; g_limit = 1; }
 
     /* 2. 线性映射，全程 int32，避免 int16 溢出 */
     int32_t span = (int32_t)c->q_max - (int32_t)c->q_min;      /* >0 */
@@ -107,11 +110,11 @@ int16_t BSP_Pwm_ClampAngle10(pwm_joint_t j, int16_t q10)
     }
     c = &s_cal[j];
 
-    if (q10 < c->q_min) {
-        return c->q_min;
+    if (q10 < c->q_lim_min) {
+        return c->q_lim_min;
     }
-    if (q10 > c->q_max) {
-        return c->q_max;
+    if (q10 > c->q_lim_max) {
+        return c->q_lim_max;
     }
     return q10;
 }
