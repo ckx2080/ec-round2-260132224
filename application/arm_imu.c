@@ -21,7 +21,7 @@
 #include "mpu6050.h"
 
 #define IMU_PERIOD_MS      50U     /* 20Hz */
-#define IMU_FAIL_TIMEOUT   1000U   /* 连续失败 1s 判故障 */
+#define IMU_FAIL_TIMEOUT   950U    /* 50ms 轮询：950+50 <= 1000ms 内进入安全态 */
 
 /* 安装偏移（度）：让实测倾角与机械臂标称角对齐。实测后改这个数 */
 #define IMU_PITCH_OFFSET_DEG   (-17.4f)
@@ -92,6 +92,11 @@ void ArmImu_Poll(void)
     s_last_ms = now;
 
     if (MPU6050_Read(&d) != 0U) {
+        /* 刚从失败中恢复：以加速度角重新取基准，避免延续断线前的旧值 */
+        if (s_ok == 0U) {
+            MPU6050_ResetPitch();
+        }
+
         /* 读到了：清失败计时、清 I2C 失效位 */
         s_ok         = 1U;
         s_fail_since = 0U;
