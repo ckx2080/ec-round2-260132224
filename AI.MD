@@ -38,6 +38,7 @@
 | 12-03 | `docs/原理图-野火小智F103C8双USB.pdf`、`README.md`、`LOG.md` | 原理图 PDF 入库、删除过期 LOG.md、README 增加文档索引并把状态灯改为 PA4 外接、烧录接口改 cmsis-dap | 采用 | PDF 328651 B 入库；设计说明/安全检查表/README 三处链接指向同一文件 | `a220321` |
 | 12-04 | `bsp/bsp_pwm.c/.h`、`application/arm_motion.c`、`docs/设计说明.md`、`docs/ArmHost配置.md` | 肘关节软限位单独设为 135°：新增 q_lim_min/q_lim_max 与映射端点解耦，钳位改用限位字段，规划端点先钳位 | 采用 | 发肘 180° 被钳到 135°、lim=1、状态帧 bit6 置位；Release 编译通过 | `5d6586d` |
 | 12-04 | `application/arm_imu.c` | 故障阈值由 1000ms 改为 950ms（50ms 轮询相位导致最坏 1050ms）；恢复瞬间调用 ResetPitch 重取基准 | 采用 | 拔 SDA 后 ≤1s 置 bit4+bit2；插回后 pitch 以加速度角重新起步 | `c12f55d` |
+| 12-04 | `Core/Src/main.c` | 1Hz 对比行改为肩关节：新增 IMU_CMP_JOINT 宏，传感器装哪根连杆就选哪个关节 | 采用 | 串口 tgt 随肩关节变化；Release 编译通过 | `e738eda` |
 > 验证方式要求可复现：写清“用什么测、测出什么数、判据是多少”，不要只写“测试通过”。
 
 ## 三、未采用的部分
